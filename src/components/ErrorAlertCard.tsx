@@ -50,7 +50,18 @@ function translateError(rawError: string): TranslatedError {
     };
   }
 
-  // 3. Empty or Private Repo (404 / 409)
+  // 3. Gemini Model Not Found (404 on model)
+  if ((/\b404\b/.test(lower) || lower.includes('not_found')) && lower.includes('model')) {
+    return {
+      title: 'Gemini Model Unavailable',
+      message:
+        'The configured Gemini model returned a 404 for your API key. Please check your key permissions or try again shortly.',
+      showUpdateKeyAction: true,
+      kind: 'key',
+    };
+  }
+
+  // 4. Empty or Private Repo (404 / 409)
   if (
     /\b404\b/.test(lower) ||
     /\b409\b/.test(lower) ||
@@ -66,8 +77,11 @@ function translateError(rawError: string): TranslatedError {
     };
   }
 
-  // 4. Generic human-friendly fallback (never dump raw JSON directly)
-  const looksLikeJson = rawError.trim().startsWith('{') || rawError.includes('{"error"');
+  // 5. Generic human-friendly fallback (never dump raw JSON directly)
+  const looksLikeJson =
+    rawError.trim().startsWith('{') ||
+    rawError.includes('{"error"') ||
+    (rawError.includes('{') && rawError.includes('}'));
   return {
     title: "Couldn't Complete Roast",
     message: looksLikeJson
@@ -132,7 +146,7 @@ export function ErrorAlertCard({ rawError, onUpdateApiKey }: ErrorAlertCardProps
               onClick={() => setDetailsOpen((prev) => !prev)}
               className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400 hover:text-zinc-200 transition-colors cursor-pointer"
             >
-              <span>View technical details</span>
+              <span>Technical Details</span>
               {detailsOpen ? (
                 <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (

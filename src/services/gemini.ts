@@ -77,7 +77,7 @@ Output requirements (strict JSON matching the responseSchema):
 
   try {
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: `Here is the live GitHub repository telemetry to roast and fix:\n\n${JSON.stringify(
         promptContext,
         null,
