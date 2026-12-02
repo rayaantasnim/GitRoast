@@ -301,7 +301,7 @@ export default function App() {
           {/* Small top pill badge */}
           <div className="mb-5 flex justify-center">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-white/10 bg-zinc-900/80 backdrop-blur-md text-xs font-medium text-zinc-300 shadow-[0_0_24px_rgba(249,115,22,0.12)]">
-              ✨ BYOK • LocalStorage Keys • 4-File Fix Pack
+              ✨ 100% Client-Side • Zero Backend • BYOK
             </span>
           </div>
 

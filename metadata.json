@@ -2,5 +2,5 @@
   "name": "GitRoast & Fix",
   "description": "AI-powered GitHub repository and profile roaster that analyzes commits, structure, and docs to deliver a savage senior-dev roast and an auto-generated README.md.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }
