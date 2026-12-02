@@ -170,17 +170,22 @@ class GitHubEmptyRepoError extends Error {
 
 async function githubFetch<T>(
   url: string,
-  options: { allow404?: boolean; throwOnEmpty409?: boolean } = {}
+  options: { allow404?: boolean; throwOnEmpty409?: boolean; githubToken?: string } = {}
 ): Promise<T | null> {
-  const res = await fetch(url, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-    },
-  });
+  const headers: Record<string, string> = {
+    Accept: 'application/vnd.github+json',
+  };
+
+  const token = options.githubToken?.trim();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(url, { headers });
 
   if (res.status === 404) {
     if (options.allow404) return null;
-    throw new Error(EMPTY_OR_PRIVATE_REPO_MESSAGE);
+    throw new Error(`404: ${EMPTY_OR_PRIVATE_REPO_MESSAGE}`);
   }
 
   if (res.status === 409) {
@@ -193,22 +198,20 @@ async function githubFetch<T>(
   if (res.status === 403 || res.status === 429) {
     const remaining = res.headers.get('x-ratelimit-remaining');
     const resetHeader = res.headers.get('x-ratelimit-reset');
-    if (remaining === '0' || res.status === 429) {
-      let resetHint = 'in a few minutes';
-      if (resetHeader) {
-        const resetMs = Number(resetHeader) * 1000;
-        if (!Number.isNaN(resetMs)) {
-          const mins = Math.max(1, Math.ceil((resetMs - Date.now()) / 60000));
-          resetHint = `in about ${mins} minute${mins === 1 ? '' : 's'}`;
-        }
+    let resetHint = 'in a few minutes';
+    if (resetHeader) {
+      const resetMs = Number(resetHeader) * 1000;
+      if (!Number.isNaN(resetMs)) {
+        const mins = Math.max(1, Math.ceil((resetMs - Date.now()) / 60000));
+        resetHint = `in ~${mins} minute${mins === 1 ? '' : 's'}`;
       }
+    }
+
+    if (remaining === '0' || res.status === 403 || res.status === 429) {
       throw new Error(
-        `GitHub REST API rate limit reached for unauthenticated browser requests (60/hr). Please try again ${resetHint}.`
+        `GITHUB_RATE_LIMIT (${res.status}): GitHub API rate limit reached (remaining: ${remaining ?? '0'}, resets ${resetHint}).`
       );
     }
-    throw new Error(
-      'GitHub denied access to this resource. Check if the repository is public.'
-    );
   }
 
   if (!res.ok) {
@@ -218,24 +221,39 @@ async function githubFetch<T>(
   return (await res.json()) as T;
 }
 
-function decodeBase64Utf8(content?: string): string {
-  if (!content) return '';
+/**
+ * Fetches raw file contents from raw.githubusercontent.com, which does NOT count
+ * against GitHub's 60/hr REST API rate limit.
+ */
+async function fetchRawGitHubFile(
+  owner: string,
+  repo: string,
+  branch: string,
+  filePath: string
+): Promise<string> {
   try {
-    const clean = content.replace(/\s/g, '');
-    const binary = atob(clean);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder('utf-8').decode(bytes);
+    const encodedPath = filePath
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
+    const url = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`;
+    const res = await fetch(url);
+    if (!res.ok) return '';
+    return await res.text();
   } catch {
     return '';
   }
 }
 
-async function fetchRepoContext(owner: string, repo: string): Promise<FetchedGitHubContext> {
+async function fetchRepoContext(
+  owner: string,
+  repo: string,
+  githubToken?: string
+): Promise<FetchedGitHubContext> {
+  // Call 1: Repo metadata + default branch
   const repoData = await githubFetch<GitHubRepoData>(
-    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    { githubToken }
   );
   if (!repoData) {
     throw new Error(EMPTY_OR_PRIVATE_REPO_MESSAGE);
@@ -243,59 +261,53 @@ async function fetchRepoContext(owner: string, repo: string): Promise<FetchedGit
 
   const defaultBranch = repoData.default_branch || 'main';
 
-  const [commits, treeData, readmeData, languages] = await Promise.all([
+  // Calls 2 & 3 in parallel: Last 10 commits + recursive git tree
+  const [commits, treeData] = await Promise.all([
     githubFetch<GitHubCommitItem[]>(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=10`,
-      { throwOnEmpty409: true }
+      { throwOnEmpty409: true, githubToken }
     ),
     githubFetch<GitHubTreeResponse>(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
-      { allow404: true, throwOnEmpty409: true }
-    ),
-    githubFetch<{ content?: string }>(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/readme`,
-      { allow404: true }
-    ),
-    githubFetch<Record<string, number>>(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/languages`,
-      { allow404: true }
+      { allow404: true, throwOnEmpty409: true, githubToken }
     ),
   ]);
 
   const commitList = Array.isArray(commits) ? commits : [];
-  const treePaths = Array.isArray(treeData?.tree)
-    ? treeData.tree.slice(0, 100).map((item) => (item.type === 'tree' ? `${item.path}/` : item.path))
-    : [];
+  const treeItems = Array.isArray(treeData?.tree) ? treeData.tree : [];
+  const treePaths = treeItems
+    .slice(0, 100)
+    .map((item) => (item.type === 'tree' ? `${item.path}/` : item.path));
 
   if (commitList.length === 0 && treePaths.length === 0) {
     throw new Error(EMPTY_OR_PRIVATE_REPO_MESSAGE);
   }
 
-  const readmeContent = readmeData?.content ? decodeBase64Utf8(readmeData.content) : '';
-  const hasReadme = readmeContent.trim().length > 0;
-
-  const commitMessages = commitList.map((c) => c.commit.message.split('\n')[0].slice(0, 180));
-
-  // Optionally fetch manifest file (package.json, pyproject.toml, etc.) if in tree for sharper Fix Pack output
-  let manifestSnippet: string | null = null;
-  const manifestPath = treePaths.find((p) =>
-    ['package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod'].includes(p)
+  // Locate README & manifest paths from the full tree, then fetch raw (0 REST API quota!)
+  const readmeEntry = treeItems.find(
+    (item) => item.type === 'blob' && /^readme(\.(md|mdx|txt|rst))?$/i.test(item.path)
   );
-  if (manifestPath) {
-    try {
-      const fileRes = await githubFetch<{ content?: string }>(
-        `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodeURIComponent(manifestPath)}`,
-        { allow404: true }
-      );
-      if (fileRes?.content) {
-        manifestSnippet = `${manifestPath}:\n${decodeBase64Utf8(fileRes.content).slice(0, 2200)}`;
-      }
-    } catch {
-      // Non-fatal
-    }
-  }
+  const manifestEntry = treeItems.find(
+    (item) =>
+      item.type === 'blob' &&
+      ['package.json', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod'].includes(
+        item.path
+      )
+  );
 
-  const languageMap = languages ?? {};
+  const [readmeContent, manifestRaw] = await Promise.all([
+    readmeEntry
+      ? fetchRawGitHubFile(owner, repo, defaultBranch, readmeEntry.path)
+      : Promise.resolve(''),
+    manifestEntry
+      ? fetchRawGitHubFile(owner, repo, defaultBranch, manifestEntry.path)
+      : Promise.resolve(''),
+  ]);
+
+  const hasReadme = readmeContent.trim().length > 0;
+  const commitMessages = commitList.map((c) => c.commit.message.split('\n')[0].slice(0, 180));
+  const manifestSnippet =
+    manifestEntry && manifestRaw ? `${manifestEntry.path}:\n${manifestRaw.slice(0, 2200)}` : null;
 
   return {
     targetSummary: {
@@ -306,7 +318,7 @@ async function fetchRepoContext(owner: string, repo: string): Promise<FetchedGit
       avatarUrl: repoData.owner.avatar_url,
       stars: repoData.stargazers_count,
       forks: repoData.forks_count,
-      primaryLanguage: repoData.language || Object.keys(languageMap)[0] || 'Unknown',
+      primaryLanguage: repoData.language || 'Unknown',
       defaultBranch,
       commitsAnalyzed: commitMessages.length,
       hasReadme,
@@ -322,7 +334,6 @@ async function fetchRepoContext(owner: string, repo: string): Promise<FetchedGit
       forks: repoData.forks_count,
       openIssues: repoData.open_issues_count,
       primaryLanguage: repoData.language,
-      languages: Object.keys(languageMap),
       defaultBranch,
       topics: repoData.topics ?? [],
       license: repoData.license?.spdx_id ?? null,
@@ -335,9 +346,13 @@ async function fetchRepoContext(owner: string, repo: string): Promise<FetchedGit
   };
 }
 
-async function fetchUserContext(username: string): Promise<FetchedGitHubContext> {
+async function fetchUserContext(
+  username: string,
+  githubToken?: string
+): Promise<FetchedGitHubContext> {
   const userData = await githubFetch<GitHubUserData>(
-    `https://api.github.com/users/${encodeURIComponent(username)}`
+    `https://api.github.com/users/${encodeURIComponent(username)}`,
+    { githubToken }
   );
   if (!userData) {
     throw new Error(EMPTY_OR_PRIVATE_REPO_MESSAGE);
@@ -346,11 +361,11 @@ async function fetchUserContext(username: string): Promise<FetchedGitHubContext>
   const [reposRes, eventsRes] = await Promise.allSettled([
     githubFetch<GitHubRepoData[]>(
       `https://api.github.com/users/${encodeURIComponent(username)}/repos?sort=updated&per_page=8`,
-      { allow404: true }
+      { allow404: true, githubToken }
     ),
     githubFetch<GitHubEventItem[]>(
       `https://api.github.com/users/${encodeURIComponent(username)}/events/public?per_page=25`,
-      { allow404: true }
+      { allow404: true, githubToken }
     ),
   ]);
 
@@ -379,30 +394,28 @@ async function fetchUserContext(username: string): Promise<FetchedGitHubContext>
 
   if (flagshipRepo) {
     const branch = flagshipRepo.default_branch || 'main';
-    const [rCommits, rReadme, rTree] = await Promise.allSettled([
+    const [rCommits, rTree, rReadme] = await Promise.allSettled([
       githubFetch<GitHubCommitItem[]>(
         `https://api.github.com/repos/${flagshipRepo.full_name}/commits?per_page=10`,
-        { allow404: true }
-      ),
-      githubFetch<{ content?: string }>(
-        `https://api.github.com/repos/${flagshipRepo.full_name}/readme`,
-        { allow404: true }
+        { allow404: true, githubToken }
       ),
       githubFetch<GitHubTreeResponse>(
         `https://api.github.com/repos/${flagshipRepo.full_name}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
-        { allow404: true }
+        { allow404: true, githubToken }
       ),
+      fetchRawGitHubFile(flagshipRepo.owner.login, flagshipRepo.name, branch, 'README.md'),
     ]);
+
     if (rCommits.status === 'fulfilled' && Array.isArray(rCommits.value)) {
       flagshipCommits = rCommits.value.map((c) => c.commit.message.split('\n')[0].slice(0, 140));
-    }
-    if (rReadme.status === 'fulfilled' && rReadme.value?.content) {
-      flagshipReadme = decodeBase64Utf8(rReadme.value.content);
     }
     if (rTree.status === 'fulfilled' && Array.isArray(rTree.value?.tree)) {
       flagshipTree = rTree.value.tree
         .slice(0, 100)
         .map((item) => (item.type === 'tree' ? `${item.path}/` : item.path));
+    }
+    if (rReadme.status === 'fulfilled' && rReadme.value) {
+      flagshipReadme = rReadme.value;
     }
   }
 
@@ -447,10 +460,13 @@ async function fetchUserContext(username: string): Promise<FetchedGitHubContext>
   };
 }
 
-export async function fetchGitHubTargetData(rawInput: string): Promise<FetchedGitHubContext> {
+export async function fetchGitHubTargetData(
+  rawInput: string,
+  githubToken?: string
+): Promise<FetchedGitHubContext> {
   const parsed = parseGitHubInput(rawInput);
   if (parsed.kind === 'repo') {
-    return fetchRepoContext(parsed.owner, parsed.repo);
+    return fetchRepoContext(parsed.owner, parsed.repo, githubToken);
   }
-  return fetchUserContext(parsed.username);
+  return fetchUserContext(parsed.username, githubToken);
 }

@@ -9,14 +9,29 @@ interface ErrorAlertCardProps {
 interface TranslatedError {
   title: string;
   message: string;
-  showUpdateKeyAction: boolean;
-  kind: 'key' | 'empty' | 'ratelimit' | 'generic';
+  actionLabel?: string;
+  kind: 'key' | 'empty' | 'github-ratelimit' | 'gemini-ratelimit' | 'generic';
 }
 
 function translateError(rawError: string): TranslatedError {
   const lower = rawError.toLowerCase();
 
-  // 1. Invalid Gemini API Key (API_KEY_INVALID / 400 / 403)
+  // 1. GitHub API Rate Limit (403 / rate limit exceeded) — MUST check before Gemini errors
+  if (
+    lower.includes('github_rate_limit') ||
+    (lower.includes('github') &&
+      (lower.includes('rate limit') || /\b403\b/.test(lower) || /\b429\b/.test(lower)))
+  ) {
+    return {
+      title: 'GitHub API Rate Limit Reached (60/hr)',
+      message:
+        'GitHub limits unauthenticated browsers to 60 requests per hour. Wait a few minutes, or add an optional free GitHub Personal Access Token in API Settings for 5,000 requests/hr.',
+      actionLabel: 'Add GitHub Token 🔑',
+      kind: 'github-ratelimit',
+    };
+  }
+
+  // 2. Invalid Gemini API Key (API_KEY_INVALID / 400 / 403 / PERMISSION_DENIED)
   if (
     lower.includes('api_key_invalid') ||
     lower.includes('api key not valid') ||
@@ -29,12 +44,12 @@ function translateError(rawError: string): TranslatedError {
       title: 'Invalid Gemini API Key',
       message:
         'Your key looks incorrect or expired (valid keys start with AIza...). Grab a free one in 10 seconds and try again.',
-      showUpdateKeyAction: true,
+      actionLabel: 'Update API Key 🔑',
       kind: 'key',
     };
   }
 
-  // 2. Rate Limit (429 / RESOURCE_EXHAUSTED)
+  // 3. Gemini API Rate Limit (429 / RESOURCE_EXHAUSTED)
   if (
     /\b429\b/.test(lower) ||
     lower.includes('resource_exhausted') ||
@@ -45,23 +60,22 @@ function translateError(rawError: string): TranslatedError {
       title: 'Kitchen Overheated (Rate Limit)',
       message:
         'Too many requests right now. Give Gemini a 30-second breather and try again.',
-      showUpdateKeyAction: false,
-      kind: 'ratelimit',
+      kind: 'gemini-ratelimit',
     };
   }
 
-  // 3. Gemini Model Not Found (404 on model)
+  // 4. Gemini Model Not Found (404 on model)
   if ((/\b404\b/.test(lower) || lower.includes('not_found')) && lower.includes('model')) {
     return {
       title: 'Gemini Model Unavailable',
       message:
         'The configured Gemini model returned a 404 for your API key. Please check your key permissions or try again shortly.',
-      showUpdateKeyAction: true,
+      actionLabel: 'Update API Key 🔑',
       kind: 'key',
     };
   }
 
-  // 4. Empty or Private Repo (404 / 409)
+  // 5. Empty or Private Repo (404 / 409)
   if (
     /\b404\b/.test(lower) ||
     /\b409\b/.test(lower) ||
@@ -72,12 +86,11 @@ function translateError(rawError: string): TranslatedError {
     return {
       title: 'Nothing to Roast Here',
       message: "This repository is private, doesn't exist, or is completely empty.",
-      showUpdateKeyAction: false,
       kind: 'empty',
     };
   }
 
-  // 5. Generic human-friendly fallback (never dump raw JSON directly)
+  // 6. Generic human-friendly fallback (never dump raw JSON directly)
   const looksLikeJson =
     rawError.trim().startsWith('{') ||
     rawError.includes('{"error"') ||
@@ -87,7 +100,6 @@ function translateError(rawError: string): TranslatedError {
     message: looksLikeJson
       ? 'An upstream API error interrupted the roast. Check your repository URL or API key and try again.'
       : rawError,
-    showUpdateKeyAction: false,
     kind: 'generic',
   };
 }
@@ -108,7 +120,7 @@ export function ErrorAlertCard({ rawError, onUpdateApiKey }: ErrorAlertCardProps
             aria-hidden="true"
             className="absolute inset-0 rounded-xl bg-red-500/20 animate-pulse"
           />
-          {translated.kind === 'ratelimit' ? (
+          {translated.kind === 'gemini-ratelimit' || translated.kind === 'github-ratelimit' ? (
             <Flame className="relative w-5 h-5 text-orange-400" aria-hidden="true" />
           ) : translated.kind === 'key' ? (
             <ShieldAlert className="relative w-5 h-5 text-red-400" aria-hidden="true" />
@@ -129,14 +141,14 @@ export function ErrorAlertCard({ rawError, onUpdateApiKey }: ErrorAlertCardProps
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-0.5">
-            {translated.showUpdateKeyAction && (
+            {translated.actionLabel && (
               <button
                 type="button"
                 onClick={onUpdateApiKey}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 text-xs font-semibold text-white shadow-[0_0_18px_rgba(249,115,22,0.3)] transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Update API Key 🔑</span>
+                <span>{translated.actionLabel}</span>
               </button>
             )}
 

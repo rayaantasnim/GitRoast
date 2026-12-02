@@ -22,6 +22,7 @@ import type { RoastApiResponse, RoastPersonaId } from './types.ts';
 // Replace with your repository URL when publishing
 const GITHUB_STAR_URL = 'https://github.com/rayaantasnim/GitRoast';
 const STORAGE_KEY_NAME = 'gitroast_gemini_api_key';
+const STORAGE_GITHUB_TOKEN_NAME = 'gitroast_github_token';
 
 const EXAMPLES = [
   { label: 'torvalds/linux', value: 'torvalds/linux' },
@@ -37,16 +38,19 @@ const PERSONA_ICONS: Record<RoastPersonaId, typeof Terminal> = {
   'silicon-valley-vc': TrendingUp,
 };
 
-function readSavedApiKey(): string {
+function readStorageItem(key: string): string {
   try {
-    return window.localStorage.getItem(STORAGE_KEY_NAME) ?? '';
+    return window.localStorage.getItem(key) ?? '';
   } catch {
     return '';
   }
 }
 
 export default function App() {
-  const [apiKey, setApiKey] = useState<string>(() => readSavedApiKey());
+  const [apiKey, setApiKey] = useState<string>(() => readStorageItem(STORAGE_KEY_NAME));
+  const [githubToken, setGithubToken] = useState<string>(() =>
+    readStorageItem(STORAGE_GITHUB_TOKEN_NAME)
+  );
   const [keyPopoverOpen, setKeyPopoverOpen] = useState<boolean>(false);
   const [keyNotice, setKeyNotice] = useState<string | null>(null);
 
@@ -92,25 +96,37 @@ export default function App() {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [keyPopoverOpen]);
 
-  const handleSaveKey = (newKey: string) => {
+  const handleSaveKeys = (newGeminiKey: string, newGithubToken: string) => {
     try {
-      window.localStorage.setItem(STORAGE_KEY_NAME, newKey);
+      if (newGeminiKey) {
+        window.localStorage.setItem(STORAGE_KEY_NAME, newGeminiKey);
+      } else {
+        window.localStorage.removeItem(STORAGE_KEY_NAME);
+      }
+      if (newGithubToken) {
+        window.localStorage.setItem(STORAGE_GITHUB_TOKEN_NAME, newGithubToken);
+      } else {
+        window.localStorage.removeItem(STORAGE_GITHUB_TOKEN_NAME);
+      }
     } catch {
       // Ignore storage quota errors
     }
-    setApiKey(newKey);
+    setApiKey(newGeminiKey);
+    setGithubToken(newGithubToken);
     setKeyNotice(null);
     setError(null);
     setKeyPopoverOpen(false);
   };
 
-  const handleClearKey = () => {
+  const handleClearKeys = () => {
     try {
       window.localStorage.removeItem(STORAGE_KEY_NAME);
+      window.localStorage.removeItem(STORAGE_GITHUB_TOKEN_NAME);
     } catch {
       // Ignore storage errors
     }
     setApiKey('');
+    setGithubToken('');
   };
 
   const runRoast = async (targetValue: string) => {
@@ -135,7 +151,7 @@ export default function App() {
     setLoadingStep('Fetching live repository metadata, commits, tree & README from GitHub...');
 
     try {
-      const githubData = await fetchGitHubTargetData(trimmed);
+      const githubData = await fetchGitHubTargetData(trimmed, githubToken);
       setLoadingStep(
         `Summoning ${activePersona.label} & generating your 4-file Fix Pack...`
       );
@@ -252,14 +268,15 @@ export default function App() {
 
             <ApiKeyPopover
               isOpen={keyPopoverOpen}
-              savedKey={apiKey}
+              savedGeminiKey={apiKey}
+              savedGithubToken={githubToken}
               notice={keyNotice}
               onClose={() => {
                 setKeyPopoverOpen(false);
                 setKeyNotice(null);
               }}
-              onSaveKey={handleSaveKey}
-              onClearKey={handleClearKey}
+              onSaveKeys={handleSaveKeys}
+              onClearKeys={handleClearKeys}
             />
           </div>
         </div>
