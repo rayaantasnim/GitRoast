@@ -474,13 +474,26 @@ async function fetchUserContext(
   };
 }
 
+function readStoredGithubToken(): string {
+  try {
+    return (
+      window.localStorage.getItem('github_token')?.trim() ??
+      window.localStorage.getItem('gitroast_github_token')?.trim() ??
+      ''
+    );
+  } catch {
+    return '';
+  }
+}
+
 export async function fetchGitHubTargetData(
   rawInput: string,
   githubToken?: string
 ): Promise<FetchedGitHubContext> {
+  const effectiveToken = githubToken?.trim() || readStoredGithubToken() || undefined;
   const parsed = parseGitHubInput(rawInput);
   if (parsed.kind === 'repo') {
-    return fetchRepoContext(parsed.owner, parsed.repo, githubToken);
+    return fetchRepoContext(parsed.owner, parsed.repo, effectiveToken);
   }
-  return fetchUserContext(parsed.username, githubToken);
+  return fetchUserContext(parsed.username, effectiveToken);
 }
