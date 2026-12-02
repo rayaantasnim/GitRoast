@@ -28,9 +28,107 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bg-dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
+/* 3D Cyber-Grid Floor Plane */
+.cyber-grid-stage {
+  perspective: 620px;
+  perspective-origin: 50% 0%;
+}
+
+.cyber-grid-plane {
+  position: absolute;
+  inset: -40% -50% -20% -50%;
+  transform: rotateX(74deg);
+  transform-origin: 50% 0%;
+  background-image:
+    linear-gradient(to right, rgba(249, 115, 22, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(249, 115, 22, 0.22) 1px, transparent 1px);
+  background-size: 56px 56px;
+  animation: cyberGridScroll 8s linear infinite;
+}
+
+@keyframes cyberGridScroll {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 0 56px;
+  }
+}
+
+/* 3D Card Helpers */
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.translate-z-14 {
+  transform: translateZ(14px);
+}
+
+.translate-z-20 {
+  transform: translateZ(20px);
+}
+
+/* 3D Y-Axis Card Flip Reveal */
+@keyframes roastCardFlip {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(180deg) scale(0.95);
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) rotateY(0deg) scale(1);
+  }
+}
+
+.animate-roast-flip {
+  animation: roastCardFlip 0.78s cubic-bezier(0.16, 1, 0.3, 1) both;
+  backface-visibility: hidden;
+}
+
+/* Holographic Metallic Sheen on Roast Score Badge */
+@keyframes holoSheen {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  50%, 100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+.holo-score-badge {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    rgba(24, 24, 27, 0.95) 0%,
+    rgba(39, 39, 42, 0.9) 45%,
+    rgba(63, 63, 70, 0.85) 55%,
+    rgba(24, 24, 27, 0.96) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(249, 115, 22, 0.25),
+    0 10px 28px -10px rgba(249, 115, 22, 0.35);
+}
+
+.holo-score-badge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.22),
+    rgba(251, 146, 60, 0.22),
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  animation: holoSheen 4.5s ease-in-out infinite;
+  pointer-events: none;
 }
 
 /* Markdown preview styles for generated Fix Pack */
@@ -167,6 +265,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cyber-grid-plane,
+  .holo-score-badge::after,
+  .animate-roast-flip {
+    animation: none !important;
+  }
+
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
