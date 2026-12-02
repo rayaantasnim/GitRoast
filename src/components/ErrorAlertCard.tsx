@@ -25,19 +25,21 @@ function translateError(rawError: string): TranslatedError {
     return {
       title: 'GitHub API Rate Limit Reached (60/hr)',
       message:
-        'GitHub limits unauthenticated browsers to 60 requests per hour. Wait a few minutes, or add an optional free GitHub Personal Access Token in API Settings for 5,000 requests/hr.',
+        'GitHub limits unauthenticated browsers to 60 requests per hour. Wait a few minutes, or add an optional free GitHub Personal Access Token in API Keys for 5,000 requests/hr.',
       actionLabel: 'Add GitHub Token 🔑',
       kind: 'github-ratelimit',
     };
   }
 
-  // 2. Invalid Gemini API Key (API_KEY_INVALID / 400 / 403 / PERMISSION_DENIED)
+  // 2. Invalid Gemini API Key (API_KEY_INVALID / 400 / 401 / 403 / PERMISSION_DENIED)
   if (
     lower.includes('api_key_invalid') ||
     lower.includes('api key not valid') ||
     lower.includes('invalid api key') ||
+    lower.includes('missing gemini api key') ||
     lower.includes('permission_denied') ||
     /\b400\b/.test(lower) ||
+    /\b401\b/.test(lower) ||
     /\b403\b/.test(lower)
   ) {
     return {

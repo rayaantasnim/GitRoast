@@ -2,7 +2,6 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   Briefcase,
   Flame,
-  KeyRound,
   Search,
   Star,
   Terminal,
@@ -16,13 +15,15 @@ import { RoastCard } from './components/RoastCard.tsx';
 import { SpatialBackdrop } from './components/SpatialBackdrop.tsx';
 import { Tilt3DCard } from './components/Tilt3DCard.tsx';
 import { fetchGitHubTargetData } from './services/github.ts';
-import { generateClientRoast, ROAST_PERSONAS } from './services/gemini.ts';
+import { generateRoast, ROAST_PERSONAS } from './services/gemini.ts';
 import type { RoastApiResponse, RoastPersonaId } from './types.ts';
 
 // Replace with your repository URL when publishing
 const GITHUB_STAR_URL = 'https://github.com/rayaantasnim/GitRoast';
-const STORAGE_KEY_NAME = 'gitroast_gemini_api_key';
-const STORAGE_GITHUB_TOKEN_NAME = 'gitroast_github_token';
+const STORAGE_KEY_NAME = 'gemini_api_key';
+const LEGACY_STORAGE_KEY_NAME = 'gitroast_gemini_api_key';
+const STORAGE_GITHUB_TOKEN_NAME = 'github_token';
+const LEGACY_STORAGE_GITHUB_TOKEN_NAME = 'gitroast_github_token';
 
 const EXAMPLES = [
   { label: 'torvalds/linux', value: 'torvalds/linux' },
@@ -38,18 +39,24 @@ const PERSONA_ICONS: Record<RoastPersonaId, typeof Terminal> = {
   'silicon-valley-vc': TrendingUp,
 };
 
-function readStorageItem(key: string): string {
+function readStorageItem(primaryKey: string, fallbackKey?: string): string {
   try {
-    return window.localStorage.getItem(key) ?? '';
+    return (
+      window.localStorage.getItem(primaryKey) ??
+      (fallbackKey ? window.localStorage.getItem(fallbackKey) : null) ??
+      ''
+    );
   } catch {
     return '';
   }
 }
 
 export default function App() {
-  const [apiKey, setApiKey] = useState<string>(() => readStorageItem(STORAGE_KEY_NAME));
+  const [apiKey, setApiKey] = useState<string>(() =>
+    readStorageItem(STORAGE_KEY_NAME, LEGACY_STORAGE_KEY_NAME)
+  );
   const [githubToken, setGithubToken] = useState<string>(() =>
-    readStorageItem(STORAGE_GITHUB_TOKEN_NAME)
+    readStorageItem(STORAGE_GITHUB_TOKEN_NAME, LEGACY_STORAGE_GITHUB_TOKEN_NAME)
   );
   const [keyPopoverOpen, setKeyPopoverOpen] = useState<boolean>(false);
   const [keyNotice, setKeyNotice] = useState<string | null>(null);
@@ -81,7 +88,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Close API Key popover when clicking outside
+  // Close API Keys popover when clicking outside
   useEffect(() => {
     if (!keyPopoverOpen) return;
     const handleOutsideClick = (e: MouseEvent) => {
@@ -103,11 +110,14 @@ export default function App() {
       } else {
         window.localStorage.removeItem(STORAGE_KEY_NAME);
       }
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_NAME);
+
       if (newGithubToken) {
         window.localStorage.setItem(STORAGE_GITHUB_TOKEN_NAME, newGithubToken);
       } else {
         window.localStorage.removeItem(STORAGE_GITHUB_TOKEN_NAME);
       }
+      window.localStorage.removeItem(LEGACY_STORAGE_GITHUB_TOKEN_NAME);
     } catch {
       // Ignore storage quota errors
     }
@@ -121,7 +131,9 @@ export default function App() {
   const handleClearKeys = () => {
     try {
       window.localStorage.removeItem(STORAGE_KEY_NAME);
+      window.localStorage.removeItem(LEGACY_STORAGE_KEY_NAME);
       window.localStorage.removeItem(STORAGE_GITHUB_TOKEN_NAME);
+      window.localStorage.removeItem(LEGACY_STORAGE_GITHUB_TOKEN_NAME);
     } catch {
       // Ignore storage errors
     }
@@ -140,7 +152,7 @@ export default function App() {
 
     if (!apiKey.trim()) {
       setKeyNotice(
-        'Paste and save your free Gemini API key to run the roast directly in your browser.'
+        'Paste and save your free Gemini API key to run the AI roast & Fix Pack.'
       );
       setKeyPopoverOpen(true);
       return;
@@ -155,7 +167,7 @@ export default function App() {
       setLoadingStep(
         `Summoning ${activePersona.label} & generating your 4-file Fix Pack...`
       );
-      const roast = await generateClientRoast(
+      const roast = await generateRoast(
         apiKey,
         selectedPersona,
         githubData.promptContext
@@ -206,7 +218,7 @@ export default function App() {
       {/* Clean Full-Width Sticky Glass Header */}
       <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#09090B]/75 backdrop-blur-xl h-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-6">
-          {/* Left: Flame logo + bold GitRoast + subtle BETA pill badge */}
+          {/* Left: Flame logo + bold GitRoast + subtle BETA badge */}
           <div className="flex items-center gap-2.5 shrink-0">
             <a
               href="#roaster"
@@ -242,7 +254,7 @@ export default function App() {
             </a>
           </nav>
 
-          {/* Right: Compact API Key Pill Button + Dropdown Popover */}
+          {/* Right: Compact API Keys Pill Button + Dropdown Popover */}
           <div ref={popoverWrapperRef} className="relative shrink-0">
             <button
               type="button"
@@ -254,15 +266,15 @@ export default function App() {
               }}
               className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/10 bg-zinc-900/90 hover:bg-zinc-800/90 text-xs font-medium text-zinc-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
-              <KeyRound className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-              <span>API Key</span>
+              <span aria-hidden="true">🔑</span>
+              <span>API Keys</span>
               <span
                 className={`w-2 h-2 rounded-full ${
                   hasSavedKey
                     ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
                     : 'bg-amber-400 animate-pulse'
                 }`}
-                aria-label={hasSavedKey ? 'Key saved' : 'Key missing'}
+                aria-label={hasSavedKey ? 'Gemini API key saved' : 'Gemini API key missing'}
               />
             </button>
 
@@ -289,7 +301,7 @@ export default function App() {
           {/* Small top pill badge */}
           <div className="mb-5 flex justify-center">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-white/10 bg-zinc-900/80 backdrop-blur-md text-xs font-medium text-zinc-300 shadow-[0_0_24px_rgba(249,115,22,0.12)]">
-              ✨ 100% Client-Side • Zero Backend • BYOK
+              ✨ BYOK • LocalStorage Keys • 4-File Fix Pack
             </span>
           </div>
 
@@ -436,7 +448,7 @@ export default function App() {
               rawError={error}
               onUpdateApiKey={() => {
                 setKeyNotice(
-                  'Enter a valid Gemini API key (starts with AIza...) and click Save.'
+                  'Enter a valid Gemini API key (AIzaSy...) or optional GitHub Token and click Save.'
                 );
                 setKeyPopoverOpen(true);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -493,10 +505,10 @@ export default function App() {
             <div className="p-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/60 backdrop-blur-md space-y-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
               <span className="font-mono text-xs font-semibold text-orange-400">01. BYOK &amp; Scan</span>
               <h3 className="text-base font-bold text-white tracking-tight">
-                100% Client-Side Privacy
+                Bring Your Own Key
               </h3>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Your Gemini key stays in browser <code className="font-mono text-zinc-300">localStorage</code> while live commits, file trees, and docs load straight from GitHub.
+                Your Gemini key and optional GitHub token stay in browser <code className="font-mono text-zinc-300">localStorage</code> while live commits, file trees, and docs load straight from GitHub.
               </p>
             </div>
 

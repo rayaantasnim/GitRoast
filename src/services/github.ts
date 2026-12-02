@@ -295,12 +295,21 @@ async function fetchRepoContext(
       )
   );
 
-  const [readmeContent, manifestRaw] = await Promise.all([
+  const envExampleEntry = treeItems.find(
+    (item) =>
+      item.type === 'blob' &&
+      ['.env.example', '.env.sample', '.env.template'].includes(item.path)
+  );
+
+  const [readmeContent, manifestRaw, envExampleRaw] = await Promise.all([
     readmeEntry
       ? fetchRawGitHubFile(owner, repo, defaultBranch, readmeEntry.path)
       : Promise.resolve(''),
     manifestEntry
       ? fetchRawGitHubFile(owner, repo, defaultBranch, manifestEntry.path)
+      : Promise.resolve(''),
+    envExampleEntry
+      ? fetchRawGitHubFile(owner, repo, defaultBranch, envExampleEntry.path)
       : Promise.resolve(''),
   ]);
 
@@ -308,6 +317,10 @@ async function fetchRepoContext(
   const commitMessages = commitList.map((c) => c.commit.message.split('\n')[0].slice(0, 180));
   const manifestSnippet =
     manifestEntry && manifestRaw ? `${manifestEntry.path}:\n${manifestRaw.slice(0, 2200)}` : null;
+  const envExampleSnippet =
+    envExampleEntry && envExampleRaw
+      ? `${envExampleEntry.path}:\n${envExampleRaw.slice(0, 1500)}`
+      : null;
 
   return {
     targetSummary: {
@@ -342,6 +355,7 @@ async function fetchRepoContext(
       readmeStatus: hasReadme ? 'PRESENT' : 'MISSING_README',
       existingReadmeContent: hasReadme ? readmeContent.slice(0, 4500) : 'MISSING_README',
       manifestSnippet,
+      envExampleSnippet,
     },
   };
 }

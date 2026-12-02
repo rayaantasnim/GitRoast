@@ -44,6 +44,7 @@ export function ApiKeyPopover({
   if (!isOpen) return null;
 
   const hasSavedGeminiKey = savedGeminiKey.trim().length > 0;
+  const hasSavedGithubToken = savedGithubToken.trim().length > 0;
   const hasAnyValue =
     Boolean(savedGeminiKey.trim()) ||
     Boolean(savedGithubToken.trim()) ||
@@ -61,8 +62,8 @@ export function ApiKeyPopover({
   return (
     <div
       role="dialog"
-      aria-label="API Key Settings"
-      className="absolute right-0 top-full mt-2.5 w-[min(92vw,410px)] rounded-2xl border border-zinc-800 bg-zinc-950/95 backdrop-blur-xl shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)] p-4 space-y-3.5 z-50"
+      aria-label="API Keys Settings"
+      className="absolute right-0 top-full mt-2.5 w-[min(92vw,420px)] rounded-2xl border border-zinc-800 bg-zinc-950/95 backdrop-blur-xl shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_rgba(255,255,255,0.06)] p-4 space-y-3.5 z-50"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
@@ -94,13 +95,13 @@ export function ApiKeyPopover({
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        {/* Gemini API Key Field */}
+        {/* 1. Gemini API Key (Required for AI Roast & Fix) */}
         <div className="space-y-1.5">
           <label
             htmlFor="popover-gemini-key"
-            className="block text-[11px] font-medium text-zinc-300"
+            className="block text-[11px] font-medium text-zinc-200"
           >
-            Gemini API Key
+            Gemini API Key <span className="text-orange-400">(Required for AI Roast &amp; Fix)</span>
           </label>
           <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 focus-within:border-orange-500/70 transition-colors">
             <input
@@ -132,19 +133,34 @@ export function ApiKeyPopover({
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs text-orange-400 hover:text-orange-300 underline underline-offset-2"
           >
-            <span>Get your free Gemini API key in 10 seconds →</span>
+            <span>Get a free Gemini API key in 10 seconds →</span>
             <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
           </a>
         </div>
 
-        {/* Optional GitHub Token Field */}
-        <div className="space-y-1.5 pt-1 border-t border-zinc-800/70">
-          <label
-            htmlFor="popover-github-token"
-            className="block text-[11px] font-medium text-zinc-300"
-          >
-            GitHub Token (Optional - boosts limit from 60 to 5,000/hr)
-          </label>
+        {/* 2. GitHub Token (Optional - Rate-Limit Boost) */}
+        <div className="space-y-1.5 pt-2.5 border-t border-zinc-800/70">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="popover-github-token"
+              className="block text-[11px] font-medium text-zinc-200"
+            >
+              GitHub Token <span className="text-zinc-400">(Optional - Rate-Limit Boost)</span>
+            </label>
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-mono ${
+                hasSavedGithubToken ? 'text-emerald-400' : 'text-zinc-400'
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  hasSavedGithubToken ? 'bg-emerald-400' : 'bg-zinc-600'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{hasSavedGithubToken ? '5,000/hr' : '60/hr'}</span>
+            </span>
+          </div>
           <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/90 px-3 focus-within:border-orange-500/70 transition-colors">
             <input
               id="popover-github-token"
@@ -171,7 +187,8 @@ export function ApiKeyPopover({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-800/80">
+        {/* Unified Save and Clear All Actions */}
+        <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-zinc-800/80">
           <button
             type="button"
             onClick={() => {
@@ -182,7 +199,7 @@ export function ApiKeyPopover({
             disabled={!hasAnyValue}
             className="px-3 py-1.5 rounded-lg border border-zinc-800 bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 disabled:cursor-not-allowed text-xs font-medium text-zinc-300 transition-colors cursor-pointer"
           >
-            Clear
+            Clear All
           </button>
 
           <div className="flex items-center gap-2">
@@ -196,7 +213,7 @@ export function ApiKeyPopover({
             <button
               type="submit"
               disabled={!draftGeminiKey.trim() && !draftGithubToken.trim()}
-              className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all cursor-pointer"
+              className="px-4 py-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-400 hover:to-amber-400 disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold text-white transition-all cursor-pointer"
             >
               Save
             </button>

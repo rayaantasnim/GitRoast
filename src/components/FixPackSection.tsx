@@ -40,6 +40,7 @@ export function FixPackSection({ repoTitle, fixPack }: FixPackSectionProps) {
 
   const currentTabMeta = FIX_TABS.find((t) => t.key === activeTab) ?? FIX_TABS[0];
   const currentMarkdown = fixPack[activeTab] || '';
+  const lineCount = currentMarkdown ? currentMarkdown.split('\n').length : 0;
 
   const handleCopyMarkdown = async () => {
     try {
@@ -77,13 +78,13 @@ export function FixPackSection({ repoTitle, fixPack }: FixPackSectionProps) {
               Full Fix Pack 🛠️
             </h3>
           </div>
-          <p className="text-xs text-zinc-400 font-mono truncate">
-            {repoTitle} · {currentTabMeta.filename} ({currentTabMeta.description})
+          <p className="text-xs text-zinc-400 font-mono truncate tabular-nums">
+            {repoTitle} · {currentTabMeta.filename} ({currentTabMeta.description}) · {lineCount} lines
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {/* Preview / Raw Toggle */}
+          {/* Rendered Preview / Raw Markdown Toggle */}
           <div
             role="tablist"
             aria-label="Markdown view mode"
@@ -101,7 +102,7 @@ export function FixPackSection({ repoTitle, fixPack }: FixPackSectionProps) {
               }`}
             >
               <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Preview</span>
+              <span>Rendered Preview</span>
             </button>
             <button
               type="button"
@@ -115,7 +116,7 @@ export function FixPackSection({ repoTitle, fixPack }: FixPackSectionProps) {
               }`}
             >
               <Code2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Raw</span>
+              <span>Raw Markdown</span>
             </button>
           </div>
 
