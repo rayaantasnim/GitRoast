@@ -1,7 +1,8 @@
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  Briefcase,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -9,10 +10,13 @@ import {
   KeyRound,
   Search,
   Star,
+  Terminal,
+  TrendingUp,
   XCircle,
 } from 'lucide-react';
 import { ApiKeyBar } from './components/ApiKeyBar.tsx';
 import { FixPackSection } from './components/FixPackSection.tsx';
+import { PreviewShowcase } from './components/PreviewShowcase.tsx';
 import { RoastCard } from './components/RoastCard.tsx';
 import { fetchGitHubTargetData } from './services/github.ts';
 import { generateClientRoast, ROAST_PERSONAS } from './services/gemini.ts';
@@ -28,6 +32,13 @@ const EXAMPLES = [
   { label: 'rayaantasnim/GitRoast', value: 'rayaantasnim/GitRoast' },
   { label: 'torvalds', value: 'torvalds' },
 ];
+
+const PERSONA_ICONS: Record<RoastPersonaId, typeof Terminal> = {
+  'grumpy-senior-dev': Terminal,
+  'gordon-ramsay': Flame,
+  'exhausted-recruiter': Briefcase,
+  'silicon-valley-vc': TrendingUp,
+};
 
 function readSavedApiKey(): string {
   try {
@@ -53,6 +64,18 @@ export default function App() {
   const hasSavedKey = apiKey.trim().length > 0;
   const activePersona =
     ROAST_PERSONAS.find((p) => p.id === selectedPersona) ?? ROAST_PERSONAS[0];
+
+  // Cmd/Ctrl+K focuses the Raycast-style command bar
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   const handleSaveKey = (newKey: string) => {
     try {
@@ -144,218 +167,257 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#090B10] text-slate-100">
-      {/* Top GitHub Star CTA Banner */}
-      <div className="bg-[#11141C] border-b border-slate-800/80 px-4 py-2 text-center text-xs sm:text-sm text-slate-300">
-        <a
-          href={GITHUB_STAR_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-1.5 hover:text-white transition-colors"
-        >
-          <span>Enjoyed the roast? Star this project on GitHub ⭐</span>
-          <ArrowUpRight className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
-        </a>
-      </div>
+    <div className="relative min-h-screen flex flex-col bg-[#09090B] text-zinc-100">
+      {/* Subtle Dot-Grid Pattern + Ambient Radial Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 bg-dot-grid [mask-image:radial-gradient(ellipse_75%_65%_at_50%_15%,#000_55%,transparent_100%)]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(249,115,22,0.16),rgba(245,158,11,0.05)_48%,transparent_75%)]"
+      />
 
-      {/* 3-Zone Top Bar */}
-      <header className="border-b border-slate-800/70 bg-[#090B10]/95 backdrop-blur-sm">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-8">
-          <a
-            href="#roaster"
-            onClick={(e) => {
-              e.preventDefault();
-              handleReset();
-            }}
-            className="inline-flex items-center gap-2 text-lg font-display font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            <Flame className="w-5 h-5 text-[#FF4D2D]" aria-hidden="true" />
-            <span>GitRoast &amp; Fix</span>
-          </a>
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400">
+      {/* Floating Glassmorphism Navbar */}
+      <div className="sticky top-3 z-40 px-4 sm:px-6 pt-3">
+        <header className="max-w-5xl mx-auto rounded-2xl backdrop-blur-md bg-zinc-950/75 border border-zinc-800/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_12px_36px_-12px_rgba(0,0,0,0.85)]">
+          <div className="px-4 sm:px-5 py-3 flex items-center justify-between gap-8">
             <a
               href="#roaster"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              onClick={(e) => {
+                e.preventDefault();
+                handleReset();
+              }}
+              className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
             >
-              Roaster
+              <Flame className="w-4 h-4 text-orange-500" aria-hidden="true" />
+              <span>GitRoast &amp; Fix</span>
             </a>
-            <a
-              href="#how-it-works"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              How It Works
-            </a>
+
+            <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
+              <a
+                href="#roaster"
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                Roaster
+              </a>
+              <a
+                href="#how-it-works"
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                How It Works
+              </a>
+              <a
+                href={GITHUB_STAR_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              >
+                GitHub
+              </a>
+            </nav>
+
+            <div className="shrink-0">
+              <button
+                type="button"
+                aria-expanded={keyBarOpen}
+                onClick={() => {
+                  setKeyBarNotice(null);
+                  setKeyBarOpen((prev) => !prev);
+                }}
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 hover:bg-zinc-800/90 text-xs font-medium text-zinc-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                {hasSavedKey ? (
+                  <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
+                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Key Ready</span>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-rose-400 font-mono">
+                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Key Required</span>
+                  </span>
+                )}
+                {keyBarOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+      </div>
+
+      {/* Collapsible Top BYOK API Key Settings Bar */}
+      <div className="relative z-30">
+        <ApiKeyBar
+          isOpen={keyBarOpen}
+          savedKey={apiKey}
+          notice={keyBarNotice}
+          onSaveKey={handleSaveKey}
+          onClearKey={handleClearKey}
+        />
+      </div>
+
+      {/* Main Content */}
+      <main id="roaster" className="relative z-10 flex-1">
+        {/* Hero Section */}
+        <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-12 text-center">
+          {/* Sleek Announcement Link above Headline */}
+          <div className="mb-6 flex justify-center">
             <a
               href={GITHUB_STAR_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-zinc-800/90 bg-zinc-900/70 backdrop-blur-sm hover:border-zinc-700 text-xs text-zinc-300 hover:text-white transition-colors"
             >
-              GitHub Repo
+              <span>Enjoyed the roast? Star this project on GitHub ⭐</span>
+              <ArrowUpRight className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
             </a>
-          </nav>
-
-          {/* Zone 3: Single Primary Action — Toggle Top BYOK Settings Bar */}
-          <div className="shrink-0">
-            <button
-              type="button"
-              aria-expanded={keyBarOpen}
-              onClick={() => {
-                setKeyBarNotice(null);
-                setKeyBarOpen((prev) => !prev);
-              }}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700/90 bg-[#11141C] hover:bg-slate-800 text-xs font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-              {hasSavedKey ? (
-                <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
-                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Key Ready</span>
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-red-400 font-mono">
-                  <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Key Required</span>
-                </span>
-              )}
-              {keyBarOpen ? (
-                <ChevronUp className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
-              )}
-            </button>
           </div>
-        </div>
-      </header>
 
-      {/* Collapsible Top BYOK API Key Settings Bar */}
-      <ApiKeyBar
-        isOpen={keyBarOpen}
-        savedKey={apiKey}
-        notice={keyBarNotice}
-        onSaveKey={handleSaveKey}
-        onClearKey={handleClearKey}
-      />
+          <h1
+            className="font-extrabold tracking-tight mx-auto max-w-4xl"
+            style={{
+              fontSize: 'clamp(2.35rem, 5vw, 4.1rem)',
+              lineHeight: 1.06,
+              textWrap: 'balance',
+            }}
+          >
+            <span className="bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
+              Get{' '}
+            </span>
+            <span className="bg-gradient-to-r from-orange-400 via-orange-500 to-amber-400 bg-clip-text text-transparent">
+              Brutally Roasted
+            </span>
+            <span className="bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
+              , Then Get Fixed
+            </span>
+          </h1>
 
-      {/* Main Content */}
-      <main id="roaster" className="flex-1">
-        {/* Hero Section */}
-        <section className="relative overflow-hidden border-b border-slate-800/70">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(255,77,45,0.12),transparent_60%)]"
-          />
+          <p className="mt-5 text-base sm:text-lg text-[#A1A1AA] max-w-2xl mx-auto leading-relaxed">
+            Scan any public GitHub repo with your own Gemini key, get roasted by your chosen
+            persona, and export a 4-file Markdown Fix Pack in one click.
+          </p>
 
-          <div className="relative max-w-4xl mx-auto px-4 sm:px-6 pt-12 pb-16 sm:pt-16 sm:pb-20 text-center">
-            <h1
-              className="font-display font-extrabold tracking-tight text-white mx-auto max-w-3xl"
-              style={{
-                fontSize: 'clamp(2.25rem, 4.6vw, 3.75rem)',
-                lineHeight: 1.08,
-                textWrap: 'balance',
-              }}
-            >
-              Get Brutally Roasted, Then Get Fixed
-            </h1>
-
-            <p className="mt-5 text-base sm:text-lg text-slate-400 max-w-2xl mx-auto leading-relaxed">
-              Paste any public GitHub repository URL or username. Bring your own free Gemini key,
-              pick a roast persona, and walk away with a 4-file Markdown Fix Pack.
-            </p>
-
-            {/* Roast Persona Selector (English Only) */}
-            <div className="mt-8 max-w-3xl mx-auto space-y-2.5">
-              <div
-                role="radiogroup"
-                aria-label="Roast Persona"
-                className="flex flex-wrap items-center justify-center gap-2"
-              >
-                {ROAST_PERSONAS.map((persona) => {
-                  const active = persona.id === selectedPersona;
-                  return (
-                    <button
-                      key={persona.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      disabled={loading}
-                      onClick={() => setSelectedPersona(persona.id)}
-                      className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium border transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
-                        active
-                          ? 'border-[#FF4D2D]/80 bg-[#FF4D2D]/15 text-white'
-                          : 'border-slate-800 bg-[#11141C] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                      }`}
-                    >
-                      {persona.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-slate-500">{activePersona.tagline}</p>
+          {/* Interactive Persona Micro-Cards */}
+          <div className="mt-10 max-w-4xl mx-auto text-left">
+            <div className="flex items-center justify-between mb-3 px-0.5">
+              <span className="text-xs font-medium text-zinc-400">
+                Select Roast Persona
+              </span>
+              <span className="text-xs font-mono text-zinc-500">
+                English · 4 Critics
+              </span>
             </div>
 
-            {/* Input Form */}
-            <form onSubmit={handleSubmit} className="mt-6 max-w-2xl mx-auto">
-              <div className="flex flex-col sm:flex-row items-stretch gap-3 p-2 rounded-xl bg-[#11141C] border border-slate-800 focus-within:border-[#FF4D2D]/70 transition-colors">
-                <div className="flex-1 flex items-center gap-3 px-3 min-w-0">
-                  <Search className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
-                  <input
-                    ref={inputRef}
-                    type="text"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    placeholder="https://github.com/owner/repo or username"
-                    aria-label="GitHub repository URL or username"
+            <div
+              role="radiogroup"
+              aria-label="Roast Persona"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"
+            >
+              {ROAST_PERSONAS.map((persona) => {
+                const active = persona.id === selectedPersona;
+                const Icon = PERSONA_ICONS[persona.id];
+                return (
+                  <button
+                    key={persona.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
                     disabled={loading}
-                    className="w-full bg-transparent py-2.5 text-sm sm:text-base text-white placeholder:text-slate-500 focus:outline-none font-mono"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="ember-glow inline-flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#FF4D2D] hover:bg-[#ff5e41] disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-base transition-all cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  {loading ? (
-                    <>
-                      <span
-                        className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"
+                    onClick={() => setSelectedPersona(persona.id)}
+                    className={`group text-left p-4 rounded-xl border transition-all duration-150 cursor-pointer disabled:opacity-50 ${
+                      active
+                        ? 'border-orange-500/80 bg-orange-500/10 shadow-[0_0_20px_rgba(249,115,22,0.15)]'
+                        : 'border-zinc-800 bg-zinc-900/60 hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900/90'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-orange-400' : 'text-zinc-400 group-hover:text-zinc-200'
+                        }`}
                         aria-hidden="true"
                       />
-                      <span>Roasting...</span>
-                    </>
-                  ) : (
-                    <span>Roast Me 🔥</span>
-                  )}
-                </button>
-              </div>
-            </form>
-
-            {/* Instant Clickable Examples */}
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-400">
-              <span className="mr-1 text-slate-500">Try an example:</span>
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex.value}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => handleExampleClick(ex.value)}
-                  className="px-3 py-1.5 rounded-md border border-slate-800 bg-[#11141C] hover:border-slate-700 hover:text-white font-mono text-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                >
-                  {ex.label}
-                </button>
-              ))}
+                      <span className="text-sm font-semibold tracking-tight text-white truncate">
+                        {persona.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">
+                      {persona.tagline}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
+          </div>
+
+          {/* Raycast / Command-Palette Style Search Bar */}
+          <form onSubmit={handleSubmit} className="mt-7 max-w-3xl mx-auto">
+            <div className="flex flex-col sm:flex-row items-stretch gap-3 p-2.5 rounded-2xl bg-zinc-900/90 backdrop-blur-xl border border-zinc-800/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_20px_50px_-12px_rgba(0,0,0,0.85)] focus-within:border-orange-500/70 transition-colors">
+              <div className="flex-1 flex items-center gap-3 px-3 min-w-0">
+                <Search className="w-4 h-4 text-zinc-400 shrink-0" aria-hidden="true" />
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder="https://github.com/owner/repo or username"
+                  aria-label="GitHub repository URL or username"
+                  disabled={loading}
+                  className="w-full bg-transparent py-3 text-sm sm:text-base text-white placeholder:text-zinc-500 focus:outline-none font-mono"
+                />
+                <kbd className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border border-zinc-700/80 bg-zinc-950/80 text-[11px] font-mono text-zinc-400 shrink-0">
+                  ⌘K
+                </kbd>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-gradient-to-r from-orange-500 via-orange-600 to-amber-500 hover:from-orange-400 hover:via-orange-500 hover:to-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-white font-semibold text-sm sm:text-base transition-all cursor-pointer whitespace-nowrap shrink-0 shadow-[0_0_24px_rgba(249,115,22,0.35)] hover:shadow-[0_0_34px_rgba(249,115,22,0.55)]"
+              >
+                {loading ? (
+                  <>
+                    <span
+                      className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"
+                      aria-hidden="true"
+                    />
+                    <span>Roasting...</span>
+                  </>
+                ) : (
+                  <span>Roast Me 🔥</span>
+                )}
+              </button>
+            </div>
+          </form>
+
+          {/* Instant Clickable Examples */}
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs text-zinc-400">
+            <span className="mr-1 text-zinc-500">Try an example:</span>
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.value}
+                type="button"
+                disabled={loading}
+                onClick={() => handleExampleClick(ex.value)}
+                className="px-3 py-1.5 rounded-lg border border-zinc-800/90 bg-zinc-900/70 hover:border-zinc-700 hover:text-white font-mono text-xs transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+              >
+                {ex.label}
+              </button>
+            ))}
           </div>
         </section>
 
         {/* Results / Loading / Error Area */}
-        <section className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+        <section className="max-w-5xl mx-auto px-4 sm:px-6 pb-8 space-y-8">
           {error && (
             <div
               role="alert"
-              className="rounded-xl border border-amber-500/35 bg-amber-950/25 p-5 flex items-start gap-3.5"
+              className="rounded-2xl border border-amber-500/35 bg-amber-500/10 backdrop-blur-sm p-5 flex items-start gap-3.5"
             >
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
               <div className="space-y-1">
@@ -368,21 +430,21 @@ export default function App() {
           {loading && (
             <div
               aria-live="polite"
-              className="rounded-xl border border-slate-800/90 bg-[#11141C] p-8 space-y-6"
+              className="rounded-2xl border border-zinc-800/80 bg-zinc-900/75 backdrop-blur-xl p-8 space-y-6"
             >
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-xl bg-slate-800/70 animate-pulse shrink-0" />
+                <div className="w-16 h-16 rounded-xl bg-zinc-800/80 animate-pulse shrink-0" />
                 <div className="space-y-2.5 flex-1">
-                  <div className="h-5 w-48 rounded bg-slate-800/80 animate-pulse" />
-                  <div className="h-4 w-72 max-w-full rounded bg-slate-800/60 animate-pulse" />
+                  <div className="h-5 w-48 rounded bg-zinc-800/90 animate-pulse" />
+                  <div className="h-4 w-72 max-w-full rounded bg-zinc-800/70 animate-pulse" />
                 </div>
               </div>
               <div className="space-y-3 pt-2">
-                <div className="h-4 w-full rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-4 w-11/12 rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-4 w-4/5 rounded bg-slate-800/60 animate-pulse" />
+                <div className="h-4 w-full rounded bg-zinc-800/70 animate-pulse" />
+                <div className="h-4 w-11/12 rounded bg-zinc-800/70 animate-pulse" />
+                <div className="h-4 w-4/5 rounded bg-zinc-800/70 animate-pulse" />
               </div>
-              <p className="text-xs font-mono text-slate-400">
+              <p className="text-xs font-mono text-zinc-400">
                 {loadingStep || 'Scanning repository & generating Fix Pack...'}
               </p>
             </div>
@@ -399,36 +461,41 @@ export default function App() {
           )}
         </section>
 
+        {/* Visual Preview / Mockup Teaser (shown before running a search) */}
+        {!loading && !result && (
+          <PreviewShowcase onTryExample={handleExampleClick} />
+        )}
+
         {/* How It Works Section */}
         <section id="how-it-works" className="max-w-5xl mx-auto px-4 sm:px-6 pb-16 pt-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="p-6 rounded-xl border border-slate-800/80 bg-[#11141C] space-y-2">
-              <span className="font-mono text-xs font-semibold text-[#FF4D2D]">01. BYOK &amp; Scan</span>
-              <h3 className="text-base font-display font-bold text-white">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="p-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 space-y-2">
+              <span className="font-mono text-xs font-semibold text-orange-400">01. BYOK &amp; Scan</span>
+              <h3 className="text-base font-bold text-white tracking-tight">
                 100% Client-Side Privacy
               </h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Your Gemini key stays in browser <code className="font-mono text-slate-300">localStorage</code> while live commits, file trees, and docs load straight from GitHub.
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                Your Gemini key stays in browser <code className="font-mono text-zinc-300">localStorage</code> while live commits, file trees, and docs load straight from GitHub.
               </p>
             </div>
 
-            <div className="p-6 rounded-xl border border-slate-800/80 bg-[#11141C] space-y-2">
-              <span className="font-mono text-xs font-semibold text-[#FF4D2D]">02. Persona Roast</span>
-              <h3 className="text-base font-display font-bold text-white">
+            <div className="p-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 space-y-2">
+              <span className="font-mono text-xs font-semibold text-orange-400">02. Persona Roast</span>
+              <h3 className="text-base font-bold text-white tracking-tight">
                 Four Ruthless Critics
               </h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
+              <p className="text-sm text-zinc-400 leading-relaxed">
                 Get judged by a Grumpy Senior Dev, Gordon Ramsay, an Exhausted Tech Recruiter, or a Silicon Valley VC with a 0–100 score.
               </p>
             </div>
 
-            <div className="p-6 rounded-xl border border-slate-800/80 bg-[#11141C] space-y-2">
+            <div className="p-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 space-y-2">
               <span className="font-mono text-xs font-semibold text-emerald-400">03. Fix Pack</span>
-              <h3 className="text-base font-display font-bold text-white">
+              <h3 className="text-base font-bold text-white tracking-tight">
                 4 Tailored Markdown Files
               </h3>
-              <p className="text-sm text-slate-400 leading-relaxed">
-                Walk away with repo-specific <code className="font-mono text-slate-300">README.md</code>, <code className="font-mono text-slate-300">CLAUDE.md</code>, <code className="font-mono text-slate-300">ARCHITECTURE.md</code>, and <code className="font-mono text-slate-300">CONTRIBUTING.md</code>.
+              <p className="text-sm text-zinc-400 leading-relaxed">
+                Walk away with repo-specific <code className="font-mono text-zinc-300">README.md</code>, <code className="font-mono text-zinc-300">CLAUDE.md</code>, <code className="font-mono text-zinc-300">ARCHITECTURE.md</code>, and <code className="font-mono text-zinc-300">CONTRIBUTING.md</code>.
               </p>
             </div>
           </div>
@@ -436,11 +503,11 @@ export default function App() {
       </main>
 
       {/* Bottom GitHub Star CTA Banner & Footer */}
-      <footer className="border-t border-slate-800/80 bg-[#11141C]">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-3 text-sm text-slate-300">
+      <footer className="relative z-10 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-3 text-sm text-zinc-300">
             <svg
-              className="w-5 h-5 text-slate-400 shrink-0"
+              className="w-5 h-5 text-zinc-400 shrink-0"
               viewBox="0 0 24 24"
               fill="currentColor"
               aria-hidden="true"
@@ -458,7 +525,7 @@ export default function App() {
             href={GITHUB_STAR_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-100 hover:bg-white text-slate-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white hover:bg-zinc-200 text-zinc-950 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />
             <span>Star on GitHub</span>
