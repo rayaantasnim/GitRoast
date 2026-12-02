@@ -1,20 +1,15 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  ArrowUpRight,
   Briefcase,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   Flame,
   KeyRound,
   Search,
   Star,
   Terminal,
   TrendingUp,
-  XCircle,
 } from 'lucide-react';
-import { ApiKeyBar } from './components/ApiKeyBar.tsx';
+import { ApiKeyPopover } from './components/ApiKeyPopover.tsx';
 import { FixPackSection } from './components/FixPackSection.tsx';
 import { PreviewShowcase } from './components/PreviewShowcase.tsx';
 import { RoastCard } from './components/RoastCard.tsx';
@@ -50,8 +45,8 @@ function readSavedApiKey(): string {
 
 export default function App() {
   const [apiKey, setApiKey] = useState<string>(() => readSavedApiKey());
-  const [keyBarOpen, setKeyBarOpen] = useState<boolean>(() => !readSavedApiKey().trim());
-  const [keyBarNotice, setKeyBarNotice] = useState<string | null>(null);
+  const [keyPopoverOpen, setKeyPopoverOpen] = useState<boolean>(false);
+  const [keyNotice, setKeyNotice] = useState<string | null>(null);
 
   const [input, setInput] = useState('');
   const [selectedPersona, setSelectedPersona] = useState<RoastPersonaId>('grumpy-senior-dev');
@@ -59,7 +54,9 @@ export default function App() {
   const [loadingStep, setLoadingStep] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RoastApiResponse | null>(null);
+
   const inputRef = useRef<HTMLInputElement>(null);
+  const popoverWrapperRef = useRef<HTMLDivElement>(null);
 
   const hasSavedKey = apiKey.trim().length > 0;
   const activePersona =
@@ -77,6 +74,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Close API Key popover when clicking outside
+  useEffect(() => {
+    if (!keyPopoverOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        popoverWrapperRef.current &&
+        !popoverWrapperRef.current.contains(e.target as Node)
+      ) {
+        setKeyPopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [keyPopoverOpen]);
+
   const handleSaveKey = (newKey: string) => {
     try {
       window.localStorage.setItem(STORAGE_KEY_NAME, newKey);
@@ -84,9 +96,9 @@ export default function App() {
       // Ignore storage quota errors
     }
     setApiKey(newKey);
-    setKeyBarNotice(null);
+    setKeyNotice(null);
     setError(null);
-    setKeyBarOpen(false);
+    setKeyPopoverOpen(false);
   };
 
   const handleClearKey = () => {
@@ -96,7 +108,6 @@ export default function App() {
       // Ignore storage errors
     }
     setApiKey('');
-    setKeyBarOpen(true);
   };
 
   const runRoast = async (targetValue: string) => {
@@ -109,11 +120,10 @@ export default function App() {
     }
 
     if (!apiKey.trim()) {
-      setKeyBarNotice(
-        'Please save your free Gemini API key in the settings bar above before clicking Roast Me.'
+      setKeyNotice(
+        'Paste and save your free Gemini API key to run the roast directly in your browser.'
       );
-      setKeyBarOpen(true);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setKeyPopoverOpen(true);
       return;
     }
 
@@ -140,7 +150,9 @@ export default function App() {
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to complete roast. Please check the URL and your API key.'
+          : typeof err === 'string'
+            ? err
+            : 'Unexpected error while calling GitHub or Gemini API.'
       );
     } finally {
       setLoading(false);
@@ -175,13 +187,14 @@ export default function App() {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(249,115,22,0.16),rgba(245,158,11,0.05)_48%,transparent_75%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[540px] bg-[radial-gradient(ellipse_65%_55%_at_50%_0%,rgba(249,115,22,0.16),rgba(245,158,11,0.05)_48%,transparent_75%)]"
       />
 
-      {/* Floating Glassmorphism Navbar */}
-      <div className="sticky top-3 z-40 px-4 sm:px-6 pt-3">
-        <header className="max-w-5xl mx-auto rounded-2xl backdrop-blur-md bg-zinc-950/75 border border-zinc-800/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_12px_36px_-12px_rgba(0,0,0,0.85)]">
-          <div className="px-4 sm:px-5 py-3 flex items-center justify-between gap-8">
+      {/* Full-Width Sticky Glass Header */}
+      <header className="sticky top-0 z-50 w-full border-b border-white/10 bg-[#09090B]/80 backdrop-blur-xl h-16">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-6">
+          {/* Left: Flame logo + bold GitRoast + subtle BETA badge */}
+          <div className="flex items-center gap-2.5 shrink-0">
             <a
               href="#roaster"
               onClick={(e) => {
@@ -190,126 +203,107 @@ export default function App() {
               }}
               className="inline-flex items-center gap-2 text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
             >
-              <Flame className="w-4 h-4 text-orange-500" aria-hidden="true" />
-              <span>GitRoast &amp; Fix</span>
+              <Flame className="w-5 h-5 text-orange-500" aria-hidden="true" />
+              <span>GitRoast</span>
             </a>
-
-            <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-zinc-400">
-              <a
-                href="#roaster"
-                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                Roaster
-              </a>
-              <a
-                href="#how-it-works"
-                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                How It Works
-              </a>
-              <a
-                href={GITHUB_STAR_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-              >
-                GitHub
-              </a>
-            </nav>
-
-            <div className="shrink-0">
-              <button
-                type="button"
-                aria-expanded={keyBarOpen}
-                onClick={() => {
-                  setKeyBarNotice(null);
-                  setKeyBarOpen((prev) => !prev);
-                }}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-800 bg-zinc-900/80 hover:bg-zinc-800/90 text-xs font-medium text-zinc-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <KeyRound className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                {hasSavedKey ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-400 font-mono">
-                    <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Key Ready</span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-rose-400 font-mono">
-                    <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Key Required</span>
-                  </span>
-                )}
-                {keyBarOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
-                )}
-              </button>
-            </div>
+            <span className="px-1.5 py-0.5 rounded-md border border-orange-500/30 bg-orange-500/10 text-[10px] font-mono font-semibold tracking-wider text-orange-400">
+              BETA
+            </span>
           </div>
-        </header>
-      </div>
 
-      {/* Collapsible Top BYOK API Key Settings Bar */}
-      <div className="relative z-30">
-        <ApiKeyBar
-          isOpen={keyBarOpen}
-          savedKey={apiKey}
-          notice={keyBarNotice}
-          onSaveKey={handleSaveKey}
-          onClearKey={handleClearKey}
-        />
-      </div>
-
-      {/* Main Content */}
-      <main id="roaster" className="relative z-10 flex-1">
-        {/* Hero Section */}
-        <section className="max-w-5xl mx-auto px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-12 text-center">
-          {/* Sleek Announcement Link above Headline */}
-          <div className="mb-6 flex justify-center">
+          {/* Center: Clean subtle links */}
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-zinc-400">
+            <a
+              href="#how-it-works"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              How it works
+            </a>
             <a
               href={GITHUB_STAR_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-zinc-800/90 bg-zinc-900/70 backdrop-blur-sm hover:border-zinc-700 text-xs text-zinc-300 hover:text-white transition-colors"
+              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              <span>Enjoyed the roast? Star this project on GitHub ⭐</span>
-              <ArrowUpRight className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+              GitHub ⭐
             </a>
+          </nav>
+
+          {/* Right: Compact API Key Pill Button + Dropdown Popover */}
+          <div ref={popoverWrapperRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-expanded={keyPopoverOpen}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setKeyNotice(null);
+                setKeyPopoverOpen((prev) => !prev);
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-white/10 bg-zinc-900/90 hover:bg-zinc-800/90 text-xs font-medium text-zinc-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-zinc-400" aria-hidden="true" />
+              <span>API Key</span>
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  hasSavedKey
+                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]'
+                    : 'bg-amber-400 animate-pulse'
+                }`}
+                aria-label={hasSavedKey ? 'Key saved' : 'Key missing'}
+              />
+            </button>
+
+            <ApiKeyPopover
+              isOpen={keyPopoverOpen}
+              savedKey={apiKey}
+              notice={keyNotice}
+              onClose={() => {
+                setKeyPopoverOpen(false);
+                setKeyNotice(null);
+              }}
+              onSaveKey={handleSaveKey}
+              onClearKey={handleClearKey}
+            />
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main id="roaster" className="relative z-10 flex-1">
+        {/* Compact Hero Header */}
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-10 sm:pt-14 sm:pb-12 text-center">
+          {/* Small top pill badge */}
+          <div className="mb-5 flex justify-center">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full border border-white/10 bg-zinc-900/80 text-xs font-medium text-zinc-300">
+              ✨ 100% Client-Side • Zero Backend • BYOK
+            </span>
           </div>
 
           <h1
-            className="font-extrabold tracking-tight mx-auto max-w-4xl"
-            style={{
-              fontSize: 'clamp(2.35rem, 5vw, 4.1rem)',
-              lineHeight: 1.06,
-              textWrap: 'balance',
-            }}
+            className="text-4xl md:text-6xl font-extrabold tracking-tight text-center mx-auto max-w-4xl leading-[1.08]"
+            style={{ textWrap: 'balance' }}
           >
             <span className="bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
-              Get{' '}
+              Your Code is Raw. Let AI{' '}
             </span>
             <span className="bg-gradient-to-r from-orange-400 via-orange-500 to-amber-400 bg-clip-text text-transparent">
-              Brutally Roasted
-            </span>
-            <span className="bg-gradient-to-b from-white via-zinc-100 to-zinc-400 bg-clip-text text-transparent">
-              , Then Get Fixed
+              Roast &amp; Fix It.
             </span>
           </h1>
 
-          <p className="mt-5 text-base sm:text-lg text-[#A1A1AA] max-w-2xl mx-auto leading-relaxed">
-            Scan any public GitHub repo with your own Gemini key, get roasted by your chosen
-            persona, and export a 4-file Markdown Fix Pack in one click.
+          <p className="mt-4 text-sm sm:text-base text-[#A1A1AA] max-w-2xl mx-auto leading-relaxed">
+            Scan any public GitHub repo with your Gemini API key, pick a savage critic persona,
+            and generate a tailored 4-file Markdown Fix Pack.
           </p>
 
-          {/* Interactive Persona Micro-Cards */}
-          <div className="mt-10 max-w-4xl mx-auto text-left">
+          {/* Interactive Persona Micro-Cards (Balanced width so titles never truncate) */}
+          <div className="mt-9 max-w-5xl mx-auto text-left">
             <div className="flex items-center justify-between mb-3 px-0.5">
               <span className="text-xs font-medium text-zinc-400">
-                Select Roast Persona
+                Choose Roast Persona
               </span>
               <span className="text-xs font-mono text-zinc-500">
-                English · 4 Critics
+                English Only
               </span>
             </div>
 
@@ -329,7 +323,7 @@ export default function App() {
                     aria-checked={active}
                     disabled={loading}
                     onClick={() => setSelectedPersona(persona.id)}
-                    className={`group text-left p-4 rounded-xl border transition-all duration-150 cursor-pointer disabled:opacity-50 ${
+                    className={`group text-left p-3.5 sm:p-4 rounded-xl border transition-all duration-150 cursor-pointer disabled:opacity-50 ${
                       active
                         ? 'border-orange-500/80 bg-orange-500/10 shadow-[0_0_20px_rgba(249,115,22,0.15)]'
                         : 'border-zinc-800 bg-zinc-900/60 hover:-translate-y-0.5 hover:border-zinc-700 hover:bg-zinc-900/90'
@@ -342,11 +336,11 @@ export default function App() {
                         }`}
                         aria-hidden="true"
                       />
-                      <span className="text-sm font-semibold tracking-tight text-white truncate">
+                      <span className="text-[13px] font-semibold tracking-tight text-white leading-snug">
                         {persona.label}
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed line-clamp-2">
+                    <p className="text-xs text-zinc-400 leading-relaxed">
                       {persona.tagline}
                     </p>
                   </button>
@@ -417,12 +411,14 @@ export default function App() {
           {error && (
             <div
               role="alert"
-              className="rounded-2xl border border-amber-500/35 bg-amber-500/10 backdrop-blur-sm p-5 flex items-start gap-3.5"
+              className="rounded-2xl border border-rose-500/35 bg-rose-500/10 backdrop-blur-sm p-5 flex items-start gap-3.5"
             >
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-amber-200">Heads up</p>
-                <p className="text-sm text-amber-100/90">{error}</p>
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1 min-w-0">
+                <p className="text-sm font-semibold text-rose-200">Request Error</p>
+                <p className="text-xs sm:text-sm font-mono text-rose-100/90 break-words whitespace-pre-wrap">
+                  {error}
+                </p>
               </div>
             </div>
           )}
@@ -504,7 +500,7 @@ export default function App() {
 
       {/* Bottom GitHub Star CTA Banner & Footer */}
       <footer className="relative z-10 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-7 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3 text-sm text-zinc-300">
             <svg
               className="w-5 h-5 text-zinc-400 shrink-0"

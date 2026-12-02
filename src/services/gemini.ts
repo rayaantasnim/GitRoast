@@ -15,7 +15,7 @@ export const ROAST_PERSONAS: RoastPersonaOption[] = [
   {
     id: 'exhausted-recruiter',
     label: 'Exhausted Tech Recruiter',
-    tagline: 'Judges if this repo gets you hired or instantly tossed in the trash.',
+    tagline: 'Judges if this repo gets them hired or instantly tossed in the trash.',
   },
   {
     id: 'silicon-valley-vc',
@@ -35,18 +35,32 @@ const PERSONA_STYLE: Record<RoastPersonaId, string> = {
     'Silicon Valley VC — Sand Hill Road investor mocking the lack of scalability, missing AI buzzwords, zero moat, and non-existent monetization.',
 };
 
+function extractRawErrorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    return err.message;
+  }
+  if (typeof err === 'string') {
+    return err;
+  }
+  try {
+    return JSON.stringify(err);
+  } catch {
+    return 'Unknown Gemini API error.';
+  }
+}
+
 export async function generateClientRoast(
-  apiKey: string,
+  rawApiKey: string,
   personaId: RoastPersonaId,
   promptContext: Record<string, unknown>
 ): Promise<RoastPayload> {
-  const trimmedKey = apiKey.trim();
-  if (!trimmedKey) {
+  const userKey = rawApiKey.trim().replace(/^["']|["']$/g, '');
+  if (!userKey) {
     throw new Error('Please enter and save your Gemini API key first.');
   }
 
   const persona = ROAST_PERSONAS.find((p) => p.id === personaId) ?? ROAST_PERSONAS[0];
-  const ai = new GoogleGenAI({ apiKey: trimmedKey });
+  const ai = new GoogleGenAI({ apiKey: userKey });
 
   const systemInstruction = `You are a brutally honest code reviewer adopting the selected persona. Do NOT be polite or give generic praise. Be brutally honest, witty, and sarcastic based strictly on the provided commit messages (quote their actual lazy commits like 'fix' or 'update' if present), missing files (like missing tests or .gitignore), and repo structure. Respond ONLY in English.
 
@@ -114,7 +128,7 @@ Output requirements (strict JSON matching the responseSchema):
 
     const rawText = response.text;
     if (!rawText) {
-      throw new Error('Gemini returned an empty response. Please try again.');
+      throw new Error('Gemini API returned an empty response.');
     }
 
     const parsed = JSON.parse(rawText) as {
@@ -140,23 +154,7 @@ Output requirements (strict JSON matching the responseSchema):
       },
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    if (
-      message.includes('API_KEY_INVALID') ||
-      message.includes('API key not valid') ||
-      message.includes('400') ||
-      message.includes('403') ||
-      message.includes('PERMISSION_DENIED')
-    ) {
-      throw new Error(
-        'Your Gemini API key appears invalid or lacks permission. Please verify it in the API Key settings bar above.'
-      );
-    }
-    if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
-      throw new Error(
-        'Gemini API quota limit reached for your key. Please wait a moment and try again.'
-      );
-    }
-    throw new Error(message || 'Failed to generate roast from Gemini.');
+    console.error('[GitRoast Gemini Error]', err);
+    throw new Error(extractRawErrorMessage(err));
   }
 }
