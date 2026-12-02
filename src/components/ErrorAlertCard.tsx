@@ -51,7 +51,23 @@ function translateError(rawError: string): TranslatedError {
     };
   }
 
-  // 3. Gemini API Rate Limit (429 / RESOURCE_EXHAUSTED)
+  // 3. Gemini 503 High Demand / Service Unavailable
+  if (
+    /\b503\b/.test(lower) ||
+    lower.includes('high demand') ||
+    lower.includes('service unavailable') ||
+    lower.includes('kitchen is temporarily packed') ||
+    lower.includes('overloaded')
+  ) {
+    return {
+      title: 'Kitchen Temporarily Packed (503 High Demand)',
+      message:
+        "Google's AI kitchen is temporarily packed (503 High Demand). Wait 5 seconds and hit Roast Me again!",
+      kind: 'gemini-ratelimit',
+    };
+  }
+
+  // 4. Gemini API Rate Limit (429 / RESOURCE_EXHAUSTED)
   if (
     /\b429\b/.test(lower) ||
     lower.includes('resource_exhausted') ||

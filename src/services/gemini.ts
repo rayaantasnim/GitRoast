@@ -59,6 +59,53 @@ function parseJsonResponse(rawText: string): Record<string, unknown> {
   return JSON.parse(cleaned) as Record<string, unknown>;
 }
 
+const MODEL_FALLBACK_CHAIN = [
+  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
+] as const;
+
+const HIGH_DEMAND_503_MESSAGE =
+  "Google's AI kitchen is temporarily packed (503 High Demand). Wait 5 seconds and hit Roast Me again!";
+
+function isTransientOrModelFallbackError(err: unknown): {
+  shouldFallback: boolean;
+  is503: boolean;
+  is429: boolean;
+} {
+  const raw = extractRawErrorMessage(err).toLowerCase();
+  const status =
+    err && typeof err === 'object' && 'status' in err && typeof (err as { status?: unknown }).status === 'number'
+      ? (err as { status: number }).status
+      : undefined;
+
+  const is503 =
+    status === 503 ||
+    /\b503\b/.test(raw) ||
+    raw.includes('service unavailable') ||
+    raw.includes('high demand') ||
+    raw.includes('overloaded') ||
+    raw.includes('"status":"unavailable"');
+
+  const is429 =
+    status === 429 ||
+    /\b429\b/.test(raw) ||
+    raw.includes('resource_exhausted') ||
+    raw.includes('rate limit') ||
+    raw.includes('too many requests');
+
+  const is404Model =
+    status === 404 ||
+    ((/\b404\b/.test(raw) || raw.includes('not_found')) && raw.includes('model'));
+
+  return {
+    shouldFallback: is503 || is429 || is404Model,
+    is503,
+    is429,
+  };
+}
+
 export async function generateRoast(
   rawApiKey: string,
   personaId: RoastPersonaId,
@@ -128,103 +175,133 @@ Every single one of the 4 generated Markdown files (readmeMd, claudeMd, architec
    - ## Pull Request Checklist: Detailed - [ ] checklist covering tests, lint, docs, and scope.
    - ## How to Report Bugs & Request Features: Structured guide with reproduction steps, environment details, and expected vs. actual behavior.`;
 
-  try {
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: `Here is the live GitHub repository telemetry to roast and fix. Generate the full savage roast and all 4 comprehensive 150-250+ line Fix Pack Markdown files:\n\n${JSON.stringify(
-        promptContext,
-        null,
-        2
-      )}`,
-      config: {
-        systemInstruction,
-        maxOutputTokens: 24576,
-        responseMimeType: 'application/json',
-        responseSchema: {
+  const contents = `Here is the live GitHub repository telemetry to roast and fix. Generate the full savage roast and all 4 comprehensive 150-250+ line Fix Pack Markdown files:\n\n${JSON.stringify(
+    promptContext,
+    null,
+    2
+  )}`;
+
+  const requestConfig = {
+    systemInstruction,
+    maxOutputTokens: 24576,
+    responseMimeType: 'application/json',
+    responseSchema: {
+      type: Type.OBJECT,
+      properties: {
+        roastScore: {
+          type: Type.STRING,
+          description:
+            'Honest 0-100 rating with witty persona-matched title, e.g. "14/100 - Certified Spaghetti Chef".',
+        },
+        roastPoints: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description:
+            '4 to 5 sharp, specific roast bullet points referencing actual files, commit messages, and documentation status.',
+        },
+        fixPack: {
           type: Type.OBJECT,
           properties: {
-            roastScore: {
+            readmeMd: {
               type: Type.STRING,
               description:
-                'Honest 0-100 rating with witty persona-matched title, e.g. "14/100 - Certified Spaghetti Chef".',
+                'Visually stunning, designer-grade 150-250+ line README.md starting with <div align="center"> capsule-render SVG hero banner, readme-typing-svg animated tagline, for-the-badge shields.io badges, anchor nav links, emoji Markdown tables (Tech Stack, Features, Config), <details><summary> collapsible file tree & env setup, language-specific code snippet, Roadmap, License, and capsule-render footer wave.',
             },
-            roastPoints: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
+            claudeMd: {
+              type: Type.STRING,
               description:
-                '4 to 5 sharp, specific roast bullet points referencing actual files, commit messages, and documentation status.',
+                'Comprehensive 150-250+ line CLAUDE.md for AI coding agents (Claude Code, Cursor, Windsurf) covering Tech Stack & Build Commands, Architectural Boundaries, Strict Coding Conventions & Guardrails, File-by-File Map, and Common Pitfalls to Avoid.',
             },
-            fixPack: {
-              type: Type.OBJECT,
-              properties: {
-                readmeMd: {
-                  type: Type.STRING,
-                  description:
-                    'Visually stunning, designer-grade 150-250+ line README.md starting with <div align="center"> capsule-render SVG hero banner, readme-typing-svg animated tagline, for-the-badge shields.io badges, anchor nav links, emoji Markdown tables (Tech Stack, Features, Config), <details><summary> collapsible file tree & env setup, language-specific code snippet, Roadmap, License, and capsule-render footer wave.',
-                },
-                claudeMd: {
-                  type: Type.STRING,
-                  description:
-                    'Comprehensive 150-250+ line CLAUDE.md for AI coding agents (Claude Code, Cursor, Windsurf) covering Tech Stack & Build Commands, Architectural Boundaries, Strict Coding Conventions & Guardrails, File-by-File Map, and Common Pitfalls to Avoid.',
-                },
-                architectureMd: {
-                  type: Type.STRING,
-                  description:
-                    'Comprehensive 150-250+ line ARCHITECTURE.md with High-Level System Overview, Mermaid.js flowchart/sequence diagram (```mermaid) and/or ASCII diagram, Core Modules & Responsibilities, State & Data Schema, and Security & Performance Considerations.',
-                },
-                contributingMd: {
-                  type: Type.STRING,
-                  description:
-                    'Comprehensive 150-250+ line CONTRIBUTING.md with Code of Conduct, Local Development Setup, Branch Naming Conventions (feat/, fix/, docs/), Conventional Commit Guidelines, Pull Request Checklist, and Bug Reporting guide.',
-                },
-              },
-              required: ['readmeMd', 'claudeMd', 'architectureMd', 'contributingMd'],
+            architectureMd: {
+              type: Type.STRING,
+              description:
+                'Comprehensive 150-250+ line ARCHITECTURE.md with High-Level System Overview, Mermaid.js flowchart/sequence diagram (```mermaid) and/or ASCII diagram, Core Modules & Responsibilities, State & Data Schema, and Security & Performance Considerations.',
+            },
+            contributingMd: {
+              type: Type.STRING,
+              description:
+                'Comprehensive 150-250+ line CONTRIBUTING.md with Code of Conduct, Local Development Setup, Branch Naming Conventions (feat/, fix/, docs/), Conventional Commit Guidelines, Pull Request Checklist, and Bug Reporting guide.',
             },
           },
-          required: ['roastScore', 'roastPoints', 'fixPack'],
+          required: ['readmeMd', 'claudeMd', 'architectureMd', 'contributingMd'],
         },
       },
-    });
+      required: ['roastScore', 'roastPoints', 'fixPack'],
+    },
+  };
 
-    const rawText = response.text;
-    if (!rawText) {
-      throw new Error('Gemini API returned an empty response.');
-    }
+  let lastError: unknown = null;
+  let saw503OrBusy = false;
 
-    const parsed = parseJsonResponse(rawText) as {
-      roastScore?: string;
-      roastPoints?: string[];
-      fixPack?: {
-        readmeMd?: string;
-        claudeMd?: string;
-        architectureMd?: string;
-        contributingMd?: string;
+  for (let i = 0; i < MODEL_FALLBACK_CHAIN.length; i += 1) {
+    const model = MODEL_FALLBACK_CHAIN[i];
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents,
+        config: requestConfig,
+      });
+
+      const rawText = response.text;
+      if (!rawText) {
+        throw new Error('Gemini API returned an empty response.');
+      }
+
+      const parsed = parseJsonResponse(rawText) as {
+        roastScore?: string;
+        roastPoints?: string[];
+        fixPack?: {
+          readmeMd?: string;
+          claudeMd?: string;
+          architectureMd?: string;
+          contributingMd?: string;
+        };
       };
-    };
 
-    const fixPack = parsed.fixPack;
-    if (
-      !fixPack?.readmeMd ||
-      !fixPack?.claudeMd ||
-      !fixPack?.architectureMd ||
-      !fixPack?.contributingMd
-    ) {
-      throw new Error('Gemini returned an incomplete Fix Pack response. Please retry the roast.');
+      const fixPack = parsed.fixPack;
+      if (
+        !fixPack?.readmeMd ||
+        !fixPack?.claudeMd ||
+        !fixPack?.architectureMd ||
+        !fixPack?.contributingMd
+      ) {
+        throw new Error('Gemini returned an incomplete Fix Pack response. Please retry the roast.');
+      }
+
+      return {
+        roastScore: String(parsed.roastScore || '0/100 - Unroastable Mystery'),
+        roastPoints: Array.isArray(parsed.roastPoints) ? parsed.roastPoints.slice(0, 6).map(String) : [],
+        personaLabel: persona.label,
+        fixPack: {
+          readmeMd: String(fixPack.readmeMd),
+          claudeMd: String(fixPack.claudeMd),
+          architectureMd: String(fixPack.architectureMd),
+          contributingMd: String(fixPack.contributingMd),
+        },
+      };
+    } catch (err) {
+      lastError = err;
+      const { shouldFallback, is503, is429 } = isTransientOrModelFallbackError(err);
+      if (is503 || is429) {
+        saw503OrBusy = true;
+      }
+
+      const hasNextModel = i < MODEL_FALLBACK_CHAIN.length - 1;
+      if (shouldFallback && hasNextModel) {
+        console.warn(`[GitRoast] Model "${model}" unavailable (${is503 ? 503 : is429 ? 429 : 404}); retrying with "${MODEL_FALLBACK_CHAIN[i + 1]}"...`);
+        continue;
+      }
+
+      console.error('[GitRoast Gemini Error]', err);
+      if (saw503OrBusy && (is503 || is429)) {
+        throw new Error(HIGH_DEMAND_503_MESSAGE);
+      }
+      throw new Error(extractRawErrorMessage(err));
     }
-
-    return {
-      roastScore: String(parsed.roastScore || '0/100 - Unroastable Mystery'),
-      roastPoints: Array.isArray(parsed.roastPoints) ? parsed.roastPoints.slice(0, 6).map(String) : [],
-      personaLabel: persona.label,
-      fixPack: {
-        readmeMd: String(fixPack.readmeMd),
-        claudeMd: String(fixPack.claudeMd),
-        architectureMd: String(fixPack.architectureMd),
-        contributingMd: String(fixPack.contributingMd),
-      },
-    };
-  } catch (err) {
-    console.error('[GitRoast Gemini Error]', err);
-    throw new Error(extractRawErrorMessage(err));
   }
+
+  if (saw503OrBusy) {
+    throw new Error(HIGH_DEMAND_503_MESSAGE);
+  }
+  throw new Error(extractRawErrorMessage(lastError));
 }
